@@ -219,7 +219,7 @@ const AdminSidebar = () => {
       name: "Campaign History",
       path: "/admin/campaign-history",
       icon: <Watch size={20} />,
-    }
+    },
   ];
 
   const handleLogout = async () => {
@@ -322,7 +322,7 @@ const AdminSidebar = () => {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar">
+        <nav className="flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden ">
           {menuItems.map((item) => {
             const isDropdownOpen = openDropdown === item.name;
             const isActive = currentPath === item.path;

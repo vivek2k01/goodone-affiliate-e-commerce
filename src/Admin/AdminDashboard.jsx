@@ -25,7 +25,7 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     const paths = {
-      // newdrop: "products/NewDrop",
+      newdrop: "products/NewDrop",
       tech: "products/Tech",
       man: "products/Menswear",
       women: "products/Womenswear",
@@ -135,7 +135,7 @@ const AdminDashboard = () => {
 
   const handleSplashFinish = () => {
     setShowSplash(false);
-    localStorage.removeItem("showAdminSplash"); 
+    localStorage.removeItem("showAdminSplash");
   };
 
   if (showSplash) {

@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   IoArrowBack,
   IoHeartOutline,
+  IoHeart,
   IoStar,
   IoShieldCheckmarkOutline,
   IoChevronBack,
@@ -15,7 +16,7 @@ import {
 } from "react-icons/io5";
 import { motion, AnimatePresence, useScroll, useSpring } from "framer-motion";
 import { rtdb } from "../firebaseConfig";
-import LeadModal from "../components/LeadModal"; // <-- Modal Import kiya
+import LeadModal from "../components/LeadModal";
 import {
   ref,
   onValue,
@@ -25,16 +26,19 @@ import {
   limitToLast,
 } from "firebase/database";
 
-const ProductDetails = () => {
+const ProductPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [product, setProduct] = useState(null);
   const [similarProducts, setSimilarProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeImg, setActiveImg] = useState(0);
-  const [showModal, setShowModal] = useState(false); // <-- Modal state control karne ke liye
+  const [showModal, setShowModal] = useState(false);
 
-   // --- SCROLL PROGRESS LOGIC ---
+  // ✅ WISHLIST STATE
+  const [isInWishlist, setIsInWishlist] = useState(false);
+
+  // --- SCROLL PROGRESS LOGIC ---
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 100,
@@ -42,15 +46,48 @@ const ProductDetails = () => {
     restDelta: 0.001,
   });
 
-  // --- MODIFIED BUY LOGIC ---
-  const handleBuyClick = () => {
+  // ✅ UPDATED WISHLIST TOGGLE WITH LEAD CHECK
+  const toggleWishlist = () => {
     const isCaptured = localStorage.getItem("v2_captured");
 
+    if (isCaptured !== "true") {
+      setShowModal(true);
+      return;
+    }
+
+    if (!product) return;
+
+    const saved = JSON.parse(localStorage.getItem("wishlist") || "[]");
+    const isExist = saved.find((item) => item.id === product.id);
+
+    let updatedWishlist;
+    if (isExist) {
+      updatedWishlist = saved.filter((item) => item.id !== product.id);
+      setIsInWishlist(false);
+    } else {
+      updatedWishlist = [
+        {
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          img: images[0],
+          productLink: product.productLink,
+        },
+        ...saved,
+      ];
+      setIsInWishlist(true);
+    }
+
+    localStorage.setItem("wishlist", JSON.stringify(updatedWishlist));
+    window.dispatchEvent(new Event("wishlistUpdate"));
+  };
+
+  // --- BUY LOGIC ---
+  const handleBuyClick = () => {
+    const isCaptured = localStorage.getItem("v2_captured");
     if (isCaptured === "true") {
-      // Agar user ka data pehle se hai, toh seedha link kholo
       window.open(product?.productLink, "_blank");
     } else {
-      // Agar data nahi hai, toh popup dikhao
       setShowModal(true);
     }
   };
@@ -61,16 +98,51 @@ const ProductDetails = () => {
       if (snapshot.exists()) {
         const data = snapshot.val();
         setProduct({ id, ...data });
+
+        // Initial check for heart icon
+        const saved = JSON.parse(localStorage.getItem("wishlist") || "[]");
+        setIsInWishlist(saved.some((item) => item.id === id));
+
         if (data.sub) {
           fetchSimilar(data.sub);
-        } else {
-          fetchSimilar(null);
         }
       }
       setLoading(false);
     });
-    return () => unsubscribe();
+
+    // ✅ ADD THIS: Event listener to sync heart icon when deleted from drawer
+    const syncWishlist = () => {
+      const saved = JSON.parse(localStorage.getItem("wishlist") || "[]");
+      setIsInWishlist(saved.some((item) => item.id === id));
+    };
+
+    window.addEventListener("wishlistUpdate", syncWishlist);
+    window.addEventListener("storage", syncWishlist);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener("wishlistUpdate", syncWishlist);
+      window.removeEventListener("storage", syncWishlist);
+    };
   }, [id]);
+
+  const handleShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: product?.name,
+          text: `Bhai, ye drop check kar: ${product?.name} 🔥`,
+          url: window.location.href,
+        });
+      } catch (err) {
+        console.log("Error sharing:", err);
+      }
+    } else {
+      // Desktop par agar share API nahi hai toh link copy ho jayega
+      navigator.clipboard.writeText(window.location.href);
+      alert("Link Copied to Clipboard! 🚀");
+    }
+  };
 
   const fetchSimilar = (categoryType) => {
     let similarRef;
@@ -111,12 +183,11 @@ const ProductDetails = () => {
 
   return (
     <div className="min-h-screen bg-white text-gray-900 font-sans pb-10">
-    {/* --- PROGRESS BAR --- */}
       <motion.div
         className="fixed top-0 left-0 right-0 h-[4px] bg-orange-500 origin-left z-[9999]"
         style={{ scaleX }}
       />
-      {/* HEADER */}
+
       <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur-md px-5 py-3 flex justify-between items-center border-b border-gray-50">
         <button onClick={() => navigate(-1)} className="p-1">
           <IoArrowBack size={24} />
@@ -126,42 +197,60 @@ const ProductDetails = () => {
         </div>
         <div className="flex gap-4">
           <IoShareOutline size={22} className="text-gray-400" />
-          <IoHeartOutline size={22} className="text-orange-500" />
+          <button onClick={toggleWishlist}>
+            {isInWishlist ? (
+              <IoHeart size={24} className="text-orange-500" />
+            ) : (
+              <IoHeartOutline size={24} className="text-orange-500" />
+            )}
+          </button>
         </div>
       </nav>
 
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start">
-        {/* LEFT SIDE: IMAGE SLIDER */}
         <div className="w-full md:w-[55%] md:sticky md:top-20">
-          <div className="relative w-full aspect-square bg-gray-50 md:bg-white overflow-hidden">
+          {/* Image Container */}
+          <div className="relative w-full aspect-square bg-gray-50 md:bg-white overflow-hidden rounded-[2.5rem]">
+            {/* ✅ SHARE BUTTON - Top Right Position */}
+            <button
+              onClick={handleShare}
+              className="absolute top-8 right-6 z-10 w-10 h-10 rounded-full flex items-center justify-center bg-black/80 backdrop-blur-md border border-white/50 text-slate-900 shadow-lg hover:bg-orange-500 hover:text-white transition-all active:scale-90"
+            >
+              <IoShareOutline size={16} className="text-white" />
+            </button>
+
+            {/* Main Image Animation */}
             <AnimatePresence mode="wait">
               <motion.img
                 key={activeImg}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
                 src={images[activeImg]}
                 className="w-full h-full object-contain p-4 md:p-10 mix-blend-multiply"
               />
             </AnimatePresence>
 
+            {/* Navigation Arrows */}
             {images.length > 1 && (
               <div className="absolute inset-0 flex items-center justify-between px-4 pointer-events-none">
                 <button
                   onClick={prevImg}
-                  className="pointer-events-auto w-10 h-10 bg-white/80 rounded-full shadow-md flex items-center justify-center active:scale-90 transition-transform"
+                  className="pointer-events-auto w-10 h-10 bg-white/80 backdrop-blur-sm rounded-full shadow-md flex items-center justify-center active:scale-90 transition-transform"
                 >
                   <IoChevronBack size={20} />
                 </button>
                 <button
                   onClick={nextImg}
-                  className="pointer-events-auto w-10 h-10 bg-white/80 rounded-full shadow-md flex items-center justify-center active:scale-90 transition-transform"
+                  className="pointer-events-auto w-10 h-10 bg-white/80 backdrop-blur-sm rounded-full shadow-md flex items-center justify-center active:scale-90 transition-transform"
                 >
                   <IoChevronForward size={20} />
                 </button>
               </div>
             )}
 
-            <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-2">
+            {/* Dots Indicator */}
+            <div className="absolute bottom-6 left-0 right-0 flex justify-center gap-2">
               {images.map((_, i) => (
                 <div
                   key={i}
@@ -172,7 +261,6 @@ const ProductDetails = () => {
           </div>
         </div>
 
-        {/* RIGHT SIDE: PRODUCT INFO */}
         <div className="w-full md:w-[45%] p-6 md:p-12 space-y-6">
           <div className="space-y-2">
             <span className="text-[10px] font-black uppercase tracking-widest text-orange-500 bg-orange-50 px-2 py-0.5 rounded">
@@ -247,29 +335,62 @@ const ProductDetails = () => {
             </div>
           </div>
 
-          <div className="space-y-3">
+          {/* --- FIXED DESCRIPTION SECTION --- */}
+          <div className="space-y-3 w-full max-w-full overflow-hidden">
             <h3 className="text-xs font-black uppercase tracking-[0.2em] text-gray-900 border-b-2 border-orange-500 w-fit pb-1">
               Description
             </h3>
-            <p className="text-gray-600 text-sm leading-relaxed font-medium italic">
+            {/* break-words ensures long text wraps, and text-justify/leading-relaxed makes it readable */}
+            <p className="text-gray-600 text-sm leading-relaxed font-medium italic break-words">
               {product?.description}
             </p>
           </div>
 
-          {/* --- FIXED ACTION BUTTON AREA --- */}
-          <div className="pt-4">
-            <button
-              onClick={handleBuyClick} // Link ki jagah ab function trigger karega
-              className="w-full h-16 bg-black text-white rounded-2xl flex items-center justify-center gap-3 font-black uppercase tracking-widest text-sm hover:bg-orange-600 transition-all shadow-2xl shadow-gray-200 active:scale-95"
-            >
-              Buy from Store <IoBagHandleOutline size={20} />
-            </button>
+          {/* --- ACTION BUTTONS --- */}
+          <div className="pt-4 space-y-3">
+            <div className="flex flex-col md:flex-row gap-3">
+              {/* 1. BUY BUTTON - Mobile pe Full Width, Desktop pe Flexible */}
+              <button
+                onClick={handleBuyClick}
+                className="w-full md:flex-1 h-16 bg-black text-white rounded-2xl flex items-center justify-center gap-3 font-black uppercase tracking-widest text-sm hover:bg-orange-600 transition-all shadow-2xl active:scale-95"
+              >
+                Get it Now <IoBagHandleOutline size={20} />
+              </button>
 
-            {/* Modal ko render kiya */}
+              {/* 2. ICON BUTTONS WRAPPER - Mobile pe Side-by-Side */}
+              <div className="flex gap-3 w-full md:w-auto">
+                {/* SHARE BUTTON */}
+                <button
+                  onClick={handleShare}
+                  className="flex-1 md:w-16 h-16 rounded-2xl flex items-center justify-center bg-slate-50 border-2 border-slate-100 text-slate-900 hover:border-orange-500 hover:text-orange-500 transition-all active:scale-90"
+                >
+                  <IoShareOutline size={24} />
+                </button>
+
+                {/* WISHLIST BUTTON */}
+                <button
+                  onClick={toggleWishlist}
+                  className={`flex-1 md:w-16 h-16 rounded-2xl flex items-center justify-center transition-all border-2 ${
+                    isInWishlist
+                      ? "bg-orange-50 border-orange-500 text-orange-500"
+                      : "bg-white border-gray-100 text-gray-400 hover:border-orange-500 hover:text-orange-500"
+                  }`}
+                >
+                  {isInWishlist ? (
+                    <IoHeart size={28} />
+                  ) : (
+                    <IoHeartOutline size={28} />
+                  )}
+                </button>
+              </div>
+            </div>
+
             <LeadModal
               isOpen={showModal}
               onClose={() => setShowModal(false)}
-              onShowProduct={() => window.open(product?.productLink, "_blank")}
+              onShowProduct={() => {
+                window.open(product?.productLink, "_blank");
+              }}
             />
 
             <div className="flex justify-center items-center gap-4 py-6">
@@ -290,7 +411,7 @@ const ProductDetails = () => {
       </div>
 
       {/* SUGGESTIONS */}
-      <div className="mt-10 pt-10 border-t border-gray-50">
+      <div className="mt-0 pt-5 border-t border-gray-50">
         <div className="max-w-7xl mx-auto px-6 text-center md:text-left">
           <div className="flex justify-between items-end mb-8">
             <h2 className="text-3xl font-black uppercase italic tracking-tighter">
@@ -318,9 +439,6 @@ const ProductDetails = () => {
                     alt="img"
                     className="w-full h-full object-contain p-4 group-hover:scale-110 transition-transform duration-700 mix-blend-multiply"
                   />
-                  <div className="absolute top-3 right-3 bg-white/80 backdrop-blur-sm p-2 rounded-full shadow-sm">
-                    <IoHeartOutline size={14} />
-                  </div>
                 </div>
                 <h3 className="text-[10px] font-black truncate uppercase text-gray-400 tracking-tighter">
                   {item.name}
@@ -337,4 +455,4 @@ const ProductDetails = () => {
   );
 };
 
-export default ProductDetails;
+export default ProductPage;
