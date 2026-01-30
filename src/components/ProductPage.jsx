@@ -34,8 +34,7 @@ const ProductPage = () => {
   const [loading, setLoading] = useState(true);
   const [activeImg, setActiveImg] = useState(0);
   const [showModal, setShowModal] = useState(false);
-
-  // ✅ WISHLIST STATE
+  const [pendingAction, setPendingAction] = useState(null);
   const [isInWishlist, setIsInWishlist] = useState(false);
 
   // --- SCROLL PROGRESS LOGIC ---
@@ -52,6 +51,7 @@ const ProductPage = () => {
 
     if (isCaptured !== "true") {
       setShowModal(true);
+      setPendingAction("wishlist");
       return;
     }
 
@@ -89,6 +89,7 @@ const ProductPage = () => {
       window.open(product?.productLink, "_blank");
     } else {
       setShowModal(true);
+      setPendingAction("buy");
     }
   };
 
@@ -387,12 +388,22 @@ const ProductPage = () => {
 
             <LeadModal
               isOpen={showModal}
-              onClose={() => setShowModal(false)}
+              onClose={() => {
+                setShowModal(false);
+                setPendingAction(null); // Reset action on close
+              }}
               onShowProduct={() => {
-                window.open(product?.productLink, "_blank");
+                // 🔥 Jab user form bhar ke confirm karega:
+                if (pendingAction === "buy") {
+                  window.open(product?.productLink, "_blank");
+                } else if (pendingAction === "wishlist") {
+                  toggleWishlist(); // Form bharne ke baad automatic wishlist save ho jayegi
+                }
+
+                setShowModal(false);
+                setPendingAction(null);
               }}
             />
-
             <div className="flex justify-center items-center gap-4 py-6">
               <div className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-gray-300">
                 <IoShieldCheckmarkOutline
