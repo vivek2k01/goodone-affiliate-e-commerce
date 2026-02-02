@@ -135,12 +135,19 @@ const AddProduct = () => {
 
       if (finalUrls.length === 0) throw new Error("Thumbnail Required!");
 
+      // 1. ✅ Parent Node Setup
       let currentNode = nodeParam || formData.parent;
-      if (currentNode.toLowerCase() === "tech") currentNode = "Tech";
+      const isTech = currentNode.toLowerCase() === "tech";
+
+      if (isTech) currentNode = "Tech"; // Force Capital T
+
+      // 2. ✅ Sub logic: Tech ke liye sub-folder path mein nahi chahiye
+      const currentSub = subParam || formData.selectedVeraity;
 
       const productData = {
         ...formData,
-        category: currentNode.toLowerCase(),
+        sub: currentSub, // Product ke andar "tech" field rahegi (Suggestions ke liye)
+        category: currentNode,
         price: Number(formData.price),
         cutPrice: Number(formData.cutPrice),
         reviewCount: Math.max(0, Number(formData.reviewCount)),
@@ -149,15 +156,27 @@ const AddProduct = () => {
         createdAt: Date.now(),
       };
 
-      const targetPath = formData.sub
-        ? `products/${formData.parent}/${formData.sub}`
-        : `products/${currentNode}`;
+      // 3. ✅ Path Logic Fix:
+      // Agar Tech hai -> products/Tech/ID (Direct)
+      // Baaki hai -> products/Parent/Sub/ID
+      let targetPath;
+      if (isTech) {
+        targetPath = `products/Tech`;
+      } else {
+        targetPath = currentSub
+          ? `products/${currentNode}/${currentSub}`
+          : `products/${currentNode}`;
+      }
 
       const targetRef = push(ref(rtdb, targetPath));
       const productId = targetRef.key;
 
       const updates = {};
+
+      // Category Path (No double tech folder now)
       updates[`${targetPath}/${productId}`] = { ...productData, id: productId };
+
+      // NewDrop Root (Common Feed for all)
       updates[`products/NewDrop/${productId}`] = {
         ...productData,
         id: productId,

@@ -93,21 +93,28 @@ const Home = () => {
   }, [heroPanels.length]);
 
   // --- FETCH NEW DROPS ---
-  useEffect(() => {
-    const dropsRef = ref(rtdb, "products/NewDrop");
-    const unsubscribe = onValue(dropsRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        const productArray = Object.keys(data).map((key) => ({
-          id: key,
-          ...data[key],
-        }));
-        setNewDrops(productArray.slice(0, 8));
-      }
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
+ useEffect(() => {
+  const dropsRef = ref(rtdb, "products/NewDrop");
+  const unsubscribe = onValue(dropsRef, (snapshot) => {
+    const data = snapshot.val();
+    if (data) {
+      const productArray = Object.keys(data).map((key) => ({
+        id: key,
+        ...data[key],
+      }));
+
+      // 🔥 Sort by createdAt: Bada timestamp (New) pehle aayega
+      const sortedProducts = productArray.sort((a, b) => {
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+
+      // Ab top 8 products naye waale honge
+      setNewDrops(sortedProducts.slice(0, 8));
+    }
+    setLoading(false);
+  });
+  return () => unsubscribe();
+}, []);
 
   // Full Screen Loader
   if (loading && heroPanels.length === 0) {

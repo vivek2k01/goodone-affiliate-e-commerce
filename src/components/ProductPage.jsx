@@ -23,7 +23,6 @@ import {
   query,
   orderByChild,
   equalTo,
-  limitToLast,
 } from "firebase/database";
 
 const ProductPage = () => {
@@ -45,7 +44,7 @@ const ProductPage = () => {
     restDelta: 0.001,
   });
 
-  // ✅ UPDATED WISHLIST TOGGLE WITH LEAD CHECK
+  // ✅ WISHLIST TOGGLE WITH LEAD CHECK
   const toggleWishlist = () => {
     const isCaptured = localStorage.getItem("v2_captured");
 
@@ -93,6 +92,7 @@ const ProductPage = () => {
     }
   };
 
+  // ✅ EFFECT: Fetching Product and initializing suggestions
   useEffect(() => {
     const productRef = ref(rtdb, `products/NewDrop/${id}`);
     const unsubscribe = onValue(productRef, (snapshot) => {
@@ -104,14 +104,17 @@ const ProductPage = () => {
         const saved = JSON.parse(localStorage.getItem("wishlist") || "[]");
         setIsInWishlist(saved.some((item) => item.id === id));
 
-        if (data.sub) {
-          fetchSimilar(data.sub);
+        // ✅ Extract category and veraity for targeted suggestions
+        const veraityToSearch = data.sub || data.selectedVeraity;
+        const parentCategory = data.parent;
+
+        if (veraityToSearch) {
+          fetchSimilar(veraityToSearch, parentCategory);
         }
       }
       setLoading(false);
     });
 
-    // ✅ ADD THIS: Event listener to sync heart icon when deleted from drawer
     const syncWishlist = () => {
       const saved = JSON.parse(localStorage.getItem("wishlist") || "[]");
       setIsInWishlist(saved.some((item) => item.id === id));
@@ -139,32 +142,45 @@ const ProductPage = () => {
         console.log("Error sharing:", err);
       }
     } else {
-      // Desktop par agar share API nahi hai toh link copy ho jayega
       navigator.clipboard.writeText(window.location.href);
       alert("Link Copied to Clipboard! 🚀");
     }
   };
 
-  const fetchSimilar = (categoryType) => {
-    let similarRef;
-    if (categoryType) {
-      similarRef = query(
-        ref(rtdb, `products/NewDrop`),
-        orderByChild("sub"),
-        equalTo(categoryType),
-        limitToLast(12),
-      );
-    } else {
-      similarRef = query(ref(rtdb, `products/NewDrop`), limitToLast(12));
-    }
+ // ✅ PURE DATABASE MEIN SE RANDOM SUGGESTIONS
+  const fetchSimilar = (veraityType, parentNode) => {
+    // 1. Query limited nahi rakhenge (ya fir badi limit rakhenge taaki sab cover ho)
+    const similarRef = query(
+      ref(rtdb, `products/NewDrop`),
+      orderByChild("sub"),
+      equalTo(veraityType)
+      // limitToLast(100) // Aap chahen toh limit hata dein ya badha dein
+    );
 
     onValue(similarRef, (snapshot) => {
       const data = snapshot.val();
       if (data) {
-        const list = Object.entries(data)
+        // Poore data ko array mein convert karo
+        let fullList = Object.entries(data)
           .map(([key, val]) => ({ id: key, ...val }))
-          .filter((p) => p.id !== id);
-        setSimilarProducts(list);
+          .filter((p) => {
+            // Same product filter
+            if (p.id === id) return false;
+            // Tech exception
+            if (veraityType === "tech") return true;
+            // Gender/Category match
+            return p.parent === parentNode;
+          });
+
+        // 🔥 SHUFFLE FIRST: Pehle poori list ko random karo
+        // Isse har bar naye products upar aane ke chance badh jayenge
+        for (let i = fullList.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [fullList[i], fullList[j]] = [fullList[j], fullList[i]];
+        }
+
+        // 2. SHUFFLE KE BAAD SLICE: Ab random 12 products uthao
+        setSimilarProducts(fullList.slice(0, 12));
       }
     });
   };
@@ -189,7 +205,7 @@ const ProductPage = () => {
         style={{ scaleX }}
       />
 
-      <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur-md px-5 py-3 flex justify-between items-center border-b border-gray-50">
+      <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur-md px-5 mt-20 py-3 flex justify-between items-center border-b border-gray-50">
         <button onClick={() => navigate(-1)} className="p-1">
           <IoArrowBack size={24} />
         </button>
@@ -197,7 +213,11 @@ const ProductPage = () => {
           Product Detail
         </div>
         <div className="flex gap-4">
-          <IoShareOutline size={22} className="text-gray-400" />
+          <IoShareOutline
+            size={22}
+            className="text-gray-400 cursor-pointer"
+            onClick={handleShare}
+          />
           <button onClick={toggleWishlist}>
             {isInWishlist ? (
               <IoHeart size={24} className="text-orange-500" />
@@ -210,9 +230,7 @@ const ProductPage = () => {
 
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start">
         <div className="w-full md:w-[55%] md:sticky md:top-20">
-          {/* Image Container */}
           <div className="relative w-full aspect-square bg-gray-50 md:bg-white overflow-hidden rounded-[2.5rem]">
-            {/* ✅ SHARE BUTTON - Top Right Position */}
             <button
               onClick={handleShare}
               className="absolute top-8 right-6 z-10 w-10 h-10 rounded-full flex items-center justify-center bg-black/80 backdrop-blur-md border border-white/50 text-slate-900 shadow-lg hover:bg-orange-500 hover:text-white transition-all active:scale-90"
@@ -220,7 +238,6 @@ const ProductPage = () => {
               <IoShareOutline size={16} className="text-white" />
             </button>
 
-            {/* Main Image Animation */}
             <AnimatePresence mode="wait">
               <motion.img
                 key={activeImg}
@@ -232,7 +249,6 @@ const ProductPage = () => {
               />
             </AnimatePresence>
 
-            {/* Navigation Arrows */}
             {images.length > 1 && (
               <div className="absolute inset-0 flex items-center justify-between px-4 pointer-events-none">
                 <button
@@ -250,7 +266,6 @@ const ProductPage = () => {
               </div>
             )}
 
-            {/* Dots Indicator */}
             <div className="absolute bottom-6 left-0 right-0 flex justify-center gap-2">
               {images.map((_, i) => (
                 <div
@@ -336,21 +351,17 @@ const ProductPage = () => {
             </div>
           </div>
 
-          {/* --- FIXED DESCRIPTION SECTION --- */}
           <div className="space-y-3 w-full max-w-full overflow-hidden">
             <h3 className="text-xs font-black uppercase tracking-[0.2em] text-gray-900 border-b-2 border-orange-500 w-fit pb-1">
               Description
             </h3>
-            {/* break-words ensures long text wraps, and text-justify/leading-relaxed makes it readable */}
             <p className="text-gray-600 text-sm leading-relaxed font-medium italic break-words">
               {product?.description}
             </p>
           </div>
 
-          {/* --- ACTION BUTTONS --- */}
           <div className="pt-4 space-y-3">
             <div className="flex flex-col md:flex-row gap-3">
-              {/* 1. BUY BUTTON - Mobile pe Full Width, Desktop pe Flexible */}
               <button
                 onClick={handleBuyClick}
                 className="w-full md:flex-1 h-16 bg-black text-white rounded-2xl flex items-center justify-center gap-3 font-black uppercase tracking-widest text-sm hover:bg-orange-600 transition-all shadow-2xl active:scale-95"
@@ -358,9 +369,7 @@ const ProductPage = () => {
                 Get it Now <IoBagHandleOutline size={20} />
               </button>
 
-              {/* 2. ICON BUTTONS WRAPPER - Mobile pe Side-by-Side */}
               <div className="flex gap-3 w-full md:w-auto">
-                {/* SHARE BUTTON */}
                 <button
                   onClick={handleShare}
                   className="flex-1 md:w-16 h-16 rounded-2xl flex items-center justify-center bg-slate-50 border-2 border-slate-100 text-slate-900 hover:border-orange-500 hover:text-orange-500 transition-all active:scale-90"
@@ -368,7 +377,6 @@ const ProductPage = () => {
                   <IoShareOutline size={24} />
                 </button>
 
-                {/* WISHLIST BUTTON */}
                 <button
                   onClick={toggleWishlist}
                   className={`flex-1 md:w-16 h-16 rounded-2xl flex items-center justify-center transition-all border-2 ${
@@ -390,16 +398,14 @@ const ProductPage = () => {
               isOpen={showModal}
               onClose={() => {
                 setShowModal(false);
-                setPendingAction(null); // Reset action on close
+                setPendingAction(null);
               }}
               onShowProduct={() => {
-                // 🔥 Jab user form bhar ke confirm karega:
                 if (pendingAction === "buy") {
                   window.open(product?.productLink, "_blank");
                 } else if (pendingAction === "wishlist") {
-                  toggleWishlist(); // Form bharne ke baad automatic wishlist save ho jayegi
+                  toggleWishlist();
                 }
-
                 setShowModal(false);
                 setPendingAction(null);
               }}
@@ -421,7 +427,7 @@ const ProductPage = () => {
         </div>
       </div>
 
-      {/* SUGGESTIONS */}
+      {/* SUGGESTIONS SECTION: Filtered by Category AND Veraity */}
       <div className="mt-0 pt-5 border-t border-gray-50">
         <div className="max-w-7xl mx-auto px-6 text-center md:text-left">
           <div className="flex justify-between items-end mb-8">
