@@ -44,6 +44,7 @@ const AdminSidebar = () => {
       path: "/admin/dashboard",
       icon: <LayoutDashboard size={20} />,
     },
+    { name: "Bill", path: "/admin/bill", icon: <LayoutDashboard size={20} /> },
     {
       name: "Mens Wear",
       icon: <Mars size={20} />,

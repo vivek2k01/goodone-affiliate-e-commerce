@@ -33,6 +33,7 @@ import UserLeads from "./Admin/UserLeads";
 import AddPromotion from "./Admin/AddPromotion";
 import BulkEmailSender from "./Admin/BulkEmailSender";
 import CampaignHistory from "./Admin/CampaignHistory";
+import AdminBill from "./Admin/AdminBill";
 
 const ProtectedRoute = ({ children, user }) => {
   if (!user) return <Navigate to="/adminlogin" replace />;
@@ -41,14 +42,14 @@ const ProtectedRoute = ({ children, user }) => {
 
 function App() {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true); // Firebase Auth loading
-  const [showSplash, setShowSplash] = useState(true); // Splash Screen state
+  const [loading, setLoading] = useState(true);
+  const [showSplash, setShowSplash] = useState(true); 
   const location = useLocation();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
-      setLoading(false); // Auth verify ho gaya
+      setLoading(false); 
     });
     return () => unsubscribe();
   }, []);
@@ -116,6 +117,7 @@ function App() {
                   <Route path="add-promotions" element={<AddPromotion />} />
                   <Route path="bulk-email" element={<BulkEmailSender />} />
                   <Route path="campaign-history" element={<CampaignHistory />} />
+                  <Route path="bill" element={<AdminBill/>}/>
                 </Routes>
               </AdminLayout>
             </ProtectedRoute>
